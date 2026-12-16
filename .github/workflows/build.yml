@@ -15,21 +15,23 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: 8
+          java-version: '8'
 
       - name: Extract ZIP
         run: |
-          unzip -o UndooSpawn-1.12.2-source.zip -d .
+          unzip -o UndooSpawn-1.12.2-source-1.zip -d extracted
 
       - name: Build JAR
-        run: mvn -B package
+        run: |
+          cd extracted/UndooSpawn-1.12.2
+          mvn -B package
 
       - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
           name: UndooSpawn-1.12.2
-          path: target/UndooSpawn-1.12.2.jar
+          path: extracted/UndooSpawn-1.12.2/target/UndooSpawn-1.12.2.jar
           
