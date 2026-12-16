@@ -1,0 +1,35 @@
+
+name: Build UndooSpawn
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 8
+
+      - name: Extract ZIP
+        run: |
+          unzip -o UndooSpawn-1.12.2-source.zip -d .
+
+      - name: Build JAR
+        run: mvn -B package
+
+      - name: Upload JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: UndooSpawn-1.12.2
+          path: target/UndooSpawn-1.12.2.jar
+          
