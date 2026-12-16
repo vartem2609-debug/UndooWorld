@@ -1,56 +1,29 @@
-#!/usr/bin/env python3
-"""
-Распаковщик ZIP-архивов.
-Использование: python unzip.py archive.zip [dest_folder]
-"""
-
-import sys
-import zipfile
-import os
-from pathlib import Path
-
-
-def extract_zip(zip_path: str, dest: str = None):
-    zip_path = Path(zip_path)
-
-    if not zip_path.exists():
-        print(f"❌ Файл не найден: {zip_path}")
-        sys.exit(1)
-
-    if not zipfile.is_zipfile(zip_path):
-        print(f"❌ Файл не является ZIP-архивом: {zip_path}")
-        sys.exit(1)
-
-    # Если папка не указана — распаковываем рядом с архивом
-    if dest is None:
-        dest = zip_path.with_suffix("")
-
-    dest = Path(dest)
-    dest.mkdir(parents=True, exist_ok=True)
-
-    print(f"📦 Архив: {zip_path}")
-    print(f"📂 Куда:  {dest}")
-
-    with zipfile.ZipFile(zip_path, "r") as zf:
-        # Защита от Zip Slip (path traversal)
-        for member in zf.namelist():
-            member_path = (dest / member).resolve()
-            if not str(member_path).startswith(str(dest.resolve())):
-                print(f"⚠️  Пропущен подозрительный путь: {member}")
-                continue
-
-        zf.extractall(dest)
-        files = zf.namelist()
-        print(f"✅ Распаковано файлов: {len(files)}")
-        for f in files[:20]:
-            print(f"   • {f}")
-        if len(files) > 20:
-            print(f"   ... и ещё {len(files) - 20}")
-
-
-if __name__ == "__main__":
-    if len(sys.argv) < 2:
-        print("Использование: python unzip.py <archive.zip> [dest_folder]")
-        sys.exit(1)
-
-    extract_zip(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None)
+name: build
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+      - name: Unzip
+        run: |
+          unzip -o Nebula-1.12.2.zip -d tmp
+          DIR=$(dirname "$(find tmp -name build.gradle | head -n 1)")
+          cp -r "$DIR/src" "$DIR/build.gradle" "$DIR/gradle.properties" .
+          sed -i 's/mc\.gameDir/mc.mcDataDir/' src/main/java/nebula/Nebula.java
+      - name: Build
+        run: |
+          wget -q https://services.gradle.org/distributions/gradle-4.9-bin.zip
+          unzip -q gradle-4.9-bin.zip
+          ./gradle-4.9/bin/gradle build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nebula
+          path: build/libs/*.jar
+          if-no-files-found: error
