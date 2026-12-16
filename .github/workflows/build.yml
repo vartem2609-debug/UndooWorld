@@ -1,65 +1,48 @@
-
-name: Build UndooSpawn
-
-on:
-  workflow_dispatch:
-  push:
-    branches:
-      - main
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
       - name: Extract project ZIP
+        shell: bash
         run: |
-          mkdir -p extracted
-          ZIP=$(find . -type f -name "UndooSpawn-1.12.2-source*.zip" | head -n 1)
+          set -euo pipefail
 
-          if [ -z "$ZIP" ]; then
-            echo "ZIP NOT FOUND"
-            find . -maxdepth 3 -type f
+          echo "Ищем ZIP-архив..."
+
+          ZIP_FILE="$(find "$GITHUB_WORKSPACE" \
+            -type f \
+            -name 'UndooSpawn-1.12.2-source*.zip' \
+            -not -path '*/.git/*' \
+            -print -quit)"
+
+          if [[ -z "$ZIP_FILE" ]]; then
+            echo "::error::ZIP-архив не найден!"
+            echo "Файлы в репозитории:"
+            find "$GITHUB_WORKSPACE" -maxdepth 3 -type f
             exit 1
           fi
 
-          unzip -o "$ZIP" -d extracted
+          echo "Найден архив: $ZIP_FILE"
 
-      - name: Locate pom.xml
-        run: |
-          POM=$(find extracted -name pom.xml | head -n 1)
+          rm -rf "$GITHUB_WORKSPACE/extracted"
+          mkdir -p "$GITHUB_WORKSPACE/extracted"
 
-          if [ -z "$POM" ]; then
-            echo "pom.xml NOT FOUND"
-            find extracted -maxdepth 6 -type f
+          echo "Распаковываем архив..."
+          unzip -o "$ZIP_FILE" -d "$GITHUB_WORKSPACE/extracted"
+
+          echo "Ищем pom.xml..."
+
+          POM_FILE="$(find "$GITHUB_WORKSPACE/extracted" \
+            -type f \
+            -name 'pom.xml' \
+            -print -quit)"
+
+          if [[ -z "$POM_FILE" ]]; then
+            echo "::error::В архиве не найден pom.xml!"
+            find "$GITHUB_WORKSPACE/extracted" -maxdepth 6 -type f
             exit 1
           fi
 
-          echo "PROJECT_DIR=$(dirname "$POM")" >> "$GITHUB_ENV"
-          echo "Found $POM"
+          PROJECT_DIR="$(dirname "$POM_FILE")"
 
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '8'
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - name: Setup Maven
-        uses: stCarolas/setup-maven@v5
-        with:
-          maven-version: '3.9.9'
-
-      - name: Build plugin
-        run: |
-          cd "$PROJECT_DIR"
-          mvn -B clean package
-
-      - name: Upload JAR
-        uses: actions/upload-artifact@v4
-        with:
-          name: UndooSpawn-1.12.2
-          path: extracted/**/target/UndooSpawn-1.12.2.jar
-          if-no-files-found: error
+          echo "Архив успешно распакован!"
+          echo "Папка проекта: $PROJECT_DIR"
+          find "$PROJECT_DIR" -maxdepth 4 -type f
