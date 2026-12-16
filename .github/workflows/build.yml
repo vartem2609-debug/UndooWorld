@@ -12,45 +12,54 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Java 8
+      - name: Extract project ZIP
+        run: |
+          mkdir -p extracted
+          ZIP=$(find . -type f -name "UndooSpawn-1.12.2-source*.zip" | head -n 1)
+
+          if [ -z "$ZIP" ]; then
+            echo "ZIP NOT FOUND"
+            find . -maxdepth 3 -type f
+            exit 1
+          fi
+
+          unzip -o "$ZIP" -d extracted
+
+      - name: Locate pom.xml
+        run: |
+          POM=$(find extracted -name pom.xml | head -n 1)
+
+          if [ -z "$POM" ]; then
+            echo "pom.xml NOT FOUND"
+            find extracted -maxdepth 6 -type f
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$(dirname "$POM")" >> "$GITHUB_ENV"
+          echo "Found $POM"
+
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '8'
-          cache: maven
 
-      - name: Extract ZIP
-        run: |
-          mkdir -p extracted
-          ZIP=$(find . -maxdepth 2 -name "UndooSpawn-1.12.2-source*.zip" | head -n 1)
-          if [ -z "$ZIP" ]; then
-            echo "ERROR: ZIP archive not found"
-            exit 1
-          fi
-          unzip -o "$ZIP" -d extracted
+      - name: Setup Maven
+        uses: stCarolas/setup-maven@v5
+        with:
+          maven-version: '3.9.9'
 
-      - name: Find Maven project
-        run: |
-          POM=$(find extracted -name pom.xml | head -n 1)
-          if [ -z "$POM" ]; then
-            echo "ERROR: pom.xml not found"
-            find extracted -maxdepth 4 -type f
-            exit 1
-          fi
-          echo "PROJECT_DIR=$(dirname "$POM")" >> "$GITHUB_ENV"
-          echo "Found: $POM"
-
-      - name: Build JAR
+      - name: Build plugin
         run: |
           cd "$PROJECT_DIR"
-          mvn -B -U -e clean package
+          mvn -B clean package
 
-      - name: Find and upload JAR
+      - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
           name: UndooSpawn-1.12.2
-          path: '**/target/UndooSpawn-1.12.2.jar'
+          path: extracted/**/target/UndooSpawn-1.12.2.jar
           if-no-files-found: error
