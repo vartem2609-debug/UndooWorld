@@ -1,48 +1,56 @@
-      - name: Extract project ZIP
-        shell: bash
-        run: |
-          set -euo pipefail
+#!/usr/bin/env python3
+"""
+Распаковщик ZIP-архивов.
+Использование: python unzip.py archive.zip [dest_folder]
+"""
 
-          echo "Ищем ZIP-архив..."
+import sys
+import zipfile
+import os
+from pathlib import Path
 
-          ZIP_FILE="$(find "$GITHUB_WORKSPACE" \
-            -type f \
-            -name 'UndooSpawn-1.12.2-source*.zip' \
-            -not -path '*/.git/*' \
-            -print -quit)"
 
-          if [[ -z "$ZIP_FILE" ]]; then
-            echo "::error::ZIP-архив не найден!"
-            echo "Файлы в репозитории:"
-            find "$GITHUB_WORKSPACE" -maxdepth 3 -type f
-            exit 1
-          fi
+def extract_zip(zip_path: str, dest: str = None):
+    zip_path = Path(zip_path)
 
-          echo "Найден архив: $ZIP_FILE"
+    if not zip_path.exists():
+        print(f"❌ Файл не найден: {zip_path}")
+        sys.exit(1)
 
-          rm -rf "$GITHUB_WORKSPACE/extracted"
-          mkdir -p "$GITHUB_WORKSPACE/extracted"
+    if not zipfile.is_zipfile(zip_path):
+        print(f"❌ Файл не является ZIP-архивом: {zip_path}")
+        sys.exit(1)
 
-          echo "Распаковываем архив..."
-          unzip -o "$ZIP_FILE" -d "$GITHUB_WORKSPACE/extracted"
+    # Если папка не указана — распаковываем рядом с архивом
+    if dest is None:
+        dest = zip_path.with_suffix("")
 
-          echo "Ищем pom.xml..."
+    dest = Path(dest)
+    dest.mkdir(parents=True, exist_ok=True)
 
-          POM_FILE="$(find "$GITHUB_WORKSPACE/extracted" \
-            -type f \
-            -name 'pom.xml' \
-            -print -quit)"
+    print(f"📦 Архив: {zip_path}")
+    print(f"📂 Куда:  {dest}")
 
-          if [[ -z "$POM_FILE" ]]; then
-            echo "::error::В архиве не найден pom.xml!"
-            find "$GITHUB_WORKSPACE/extracted" -maxdepth 6 -type f
-            exit 1
-          fi
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        # Защита от Zip Slip (path traversal)
+        for member in zf.namelist():
+            member_path = (dest / member).resolve()
+            if not str(member_path).startswith(str(dest.resolve())):
+                print(f"⚠️  Пропущен подозрительный путь: {member}")
+                continue
 
-          PROJECT_DIR="$(dirname "$POM_FILE")"
+        zf.extractall(dest)
+        files = zf.namelist()
+        print(f"✅ Распаковано файлов: {len(files)}")
+        for f in files[:20]:
+            print(f"   • {f}")
+        if len(files) > 20:
+            print(f"   ... и ещё {len(files) - 20}")
 
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-          echo "Архив успешно распакован!"
-          echo "Папка проекта: $PROJECT_DIR"
-          find "$PROJECT_DIR" -maxdepth 4 -type f
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        print("Использование: python unzip.py <archive.zip> [dest_folder]")
+        sys.exit(1)
+
+    extract_zip(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None)
